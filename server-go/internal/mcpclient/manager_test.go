@@ -26,6 +26,13 @@ func TestMain(m *testing.M) {
 	case "hub":
 		serveHubMCP()
 		os.Exit(0)
+	case "envdump":
+		dump := os.Getenv("MCP_TEST_DUMP")
+		if dump != "" {
+			_ = os.WriteFile(dump, []byte(os.Getenv("MCP_PROBE")+"\n"+os.Getenv("UNRELATED_SECRET")), 0o600)
+		}
+		serveTestMCP()
+		os.Exit(0)
 	case "crash":
 		fmt.Fprintln(os.Stderr, "boom: missing API key")
 		os.Exit(3)

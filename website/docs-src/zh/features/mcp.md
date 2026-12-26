@@ -46,10 +46,12 @@ MCP（Model Context Protocol）是一个开放协议，允许 AI 应用与外部
 ```json
 {
   "env": {
-    "API_KEY": "your-key"
+    "API_KEY": "${API_KEY}"
   }
 }
 ```
+
+`env` 和 `headers` 里的 `${NAME}` 会从「设置 → 密钥」中已开启环境变量注入的条目取值。MCP 服务器不会继承 agent shell 的密钥。名称无法解析时，连接失败，错误显示在该 MCP 服务器行上。
 
 ## 使用 MCP 工具
 

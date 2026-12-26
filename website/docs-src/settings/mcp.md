@@ -46,6 +46,8 @@ Some servers may require configuration:
 - API keys
 - Connection settings
 
+`env` and `headers` in mcp.json can use `${NAME}` to read a Settings → Secrets entry that has env injection on. MCP servers do not inherit the agent shell's secrets. If `${NAME}` cannot be resolved, the server does not start and the error is shown on its row.
+
 ### Removing Servers
 
 1. Click the remove button on a server

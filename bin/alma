@@ -1800,7 +1800,7 @@ Usage:
   alma secret list                      List stored secrets (names only — values are write-only)
   alma secret set <NAME> [--note ".."] [--no-env]  Store a secret (value from stdin); env:on injects $NAME into agent shells
   alma secret env <NAME> on|off         Toggle env injection for a secret
-  alma secret rm <NAME>                 Delete a secret
+  alma secret rm <NAME>                 Delete a secret. MCP env/headers resolve ${NAME} for an env:on secret
 
   alma usage [--since 7d|DATE] [--until DATE] [--by day|model|provider] [--json]
                                        Usage statistics
@@ -11375,6 +11375,7 @@ Without --squad: the squad of the project this folder is in.`;
             }
             console.log('');
             console.log('Values are write-only. Secrets with env:on are injected as environment variables into agent shells; output is redacted.');
+            console.log('MCP servers do not inherit those variables. Put ${NAME} in mcp.json env or headers to use an env:on secret.');
             return;
         }
 
@@ -11441,7 +11442,7 @@ Without --squad: the squad of the project this folder is in.`;
 
         console.error('Usage: alma secret <list|set|env|rm>');
         console.error(
-            'Secrets are write-only: there is no `get`. Enabled secrets are injected as env vars into agent shells, and their values are redacted from all shell output.'
+            'Secrets are write-only: there is no `get`. Enabled secrets are injected as env vars into agent shells, and their values are redacted from all shell output. MCP env and headers resolve ${NAME} for an env:on secret; secrets are not injected into MCP servers automatically.'
         );
         process.exit(1);
     }

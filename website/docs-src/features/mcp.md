@@ -50,7 +50,7 @@ Alma includes a marketplace of pre-configured MCP servers:
   "command": "npx",
   "args": ["-y", "@mcp/server-name"],
   "env": {
-    "API_KEY": "your-key"
+    "API_KEY": "${API_KEY}"
   }
 }
 ```
@@ -59,9 +59,14 @@ Alma includes a marketplace of pre-configured MCP servers:
 ```json
 {
   "name": "my-remote-server",
-  "url": "https://mcp.example.com/sse"
+  "url": "https://mcp.example.com/sse",
+  "headers": {
+    "Authorization": "Bearer ${API_KEY}"
+  }
 }
 ```
+
+`${NAME}` in `env` or `headers` is filled from Settings → Secrets when that secret has env injection on. MCP servers do not inherit the agent shell's secrets. A missing name fails the connection and shows on the MCP server row.
 
 ## Using MCP Tools
 

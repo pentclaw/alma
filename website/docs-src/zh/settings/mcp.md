@@ -46,6 +46,8 @@ MCP（Model Context Protocol）是将 AI 模型连接到外部工具和数据源
 - API 密钥
 - 连接设置
 
+mcp.json 的 `env` 和 `headers` 可以用 `${NAME}` 引用「设置 → 密钥」里已开启环境变量注入的条目。MCP 服务器不会继承 agent shell 里的密钥。`${NAME}` 无法解析时，该服务器不会启动，错误会显示在对应行上。
+
 ### 移除服务器
 
 1. 点击服务器上的移除按钮

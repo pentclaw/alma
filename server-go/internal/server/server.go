@@ -2312,6 +2312,7 @@ func New(cfg Config) *Server {
 			defer cancel()
 			return providers.ChildNoProxy(ctx, s.DB)
 		}
+		s.MCP.SecretEnv = s.mcpSecretEnv
 		mcpclient.Register(r, s.MCP)
 		mcpservers.Register(r, &mcpservers.Service{Manager: s.MCP, MigrateOAuth: oauthRows.migrateOAuth(s.Bridge.MCPMigrateOAuth)})
 		// B74: the reconnect after sign-in needs Go to own the connections.

@@ -125,6 +125,10 @@ type Manager struct {
 	// Plugins adds the servers of installed Agent Plugins to mcp.json's
 	// (agentplugins.Merge); nil: mcp.json's alone.
 	Plugins func(servers *jsonx.Object) *jsonx.Object
+	// SecretEnv is Settings → Secrets marked env:on, by name. mcp.json env
+	// and headers expand ${NAME} against it; unreferenced secrets are not
+	// injected into MCP servers. Nil: no secrets.
+	SecretEnv func() (map[string]string, error)
 
 	opMu        sync.Mutex // initialize / refresh / reconnect / stop
 	initialized bool
@@ -678,6 +682,14 @@ func (m *Manager) connectStdio(cfg *jsonx.Object, ring *stderrRing, secs float64
 		}
 	}
 	env, _ := jsonx.AsObject(cfg.Val("env"))
+	secrets, err := m.secretMap(mapHasSecretRef(env))
+	if err != nil {
+		return nil, nil, err
+	}
+	env, err = expandSecretMap(env, "env", secrets)
+	if err != nil {
+		return nil, nil, err
+	}
 	proxy := ""
 	if m.ProxyEnv != nil {
 		proxy = m.ProxyEnv()
@@ -745,12 +757,20 @@ func (m *Manager) connectRemote(name string, cfg *jsonx.Object, secs float64) (*
 	if err != nil || u.Scheme == "" || (u.Host == "" && (u.Scheme == "http" || u.Scheme == "https")) {
 		return nil, nil, errors.New("Invalid URL")
 	}
+	headers, _ := jsonx.AsObject(cfg.Val("headers"))
+	secrets, err := m.secretMap(mapHasSecretRef(headers))
+	if err != nil {
+		return nil, nil, err
+	}
+	headers, err = expandSecretMap(headers, "headers", secrets)
+	if err != nil {
+		return nil, nil, err
+	}
 	if m.OAuth != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		m.OAuth.Prepare(ctx, name, raw)
 		cancel()
 	}
-	headers, _ := jsonx.AsObject(cfg.Val("headers"))
 	client := m.HTTP
 	if client == nil {
 		client = http.DefaultClient
