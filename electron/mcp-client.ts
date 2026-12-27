@@ -15,7 +15,6 @@ import * as http from 'http'; // go-bridge(mcp)
 import { isMCPStdioConfig, isMCPRemoteConfig, type MCPServerConfigData, type MCPStdioConfigData, type MCPRemoteConfigData } from './database-schema';
 import { mcpOAuthManager } from './mcp-oauth-service';
 import { withAgentPluginServers } from './agentPlugins';
-import { expandMCPSecretMap, mapHasMCPSecretRef } from './mcp-secret-refs';
 import { currentLlmSession } from './llm-session';
 import { healToolInput } from './tools/toolCallRepair';
 import {
@@ -307,10 +306,7 @@ export function mcpProxyEnv(proxy: unknown): Record<string, string> {
     const port = Number(p.port);
     if (!p.enabled || p.type === 'system' || !host || !Number.isInteger(port) || port < 1 || port > 65535) return {};
     const scheme = p.type === 'https' || p.type === 'socks5' ? p.type : 'http';
-    const auth =
-        typeof p.username === 'string' && p.username
-            ? `${encodeURIComponent(p.username)}:${encodeURIComponent(typeof p.password === 'string' ? p.password : '')}@`
-            : '';
+    const auth = typeof p.username === 'string' && p.username ? `${encodeURIComponent(p.username)}:${encodeURIComponent(typeof p.password === 'string' ? p.password : '')}@` : '';
     const url = `${scheme}://${auth}${host.includes(':') ? `[${host}]` : host}:${port}`;
     const env: Record<string, string> = { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url };
     if (scheme === 'socks5') env.ALL_PROXY = env.all_proxy = url;
@@ -323,20 +319,6 @@ class MCPClientManager extends EventEmitter {
     private servers: Map<string, MCPServerInstance> = new Map();
     /** The stdio servers' proxy env (mcpProxyEnv), set by the server. */
     proxyEnv: () => Record<string, string> = () => ({});
-    /** env:on secrets for ${NAME} in mcp.json env and headers. Tests may override this. */
-    secretEnv: (() => Record<string, string>) | null = null;
-
-    /** env:on secrets for ${NAME} in mcp.json env and headers. */
-    private async mcpSecrets(need: boolean): Promise<Record<string, string>> {
-        if (!need) return {};
-        try {
-            if (this.secretEnv) return this.secretEnv();
-            const { secretsService } = await import('./services/secretsService');
-            return secretsService.getEnvSecrets();
-        } catch {
-            throw new Error('could not read secrets');
-        }
-    }
     private configPath: string;
     private initialized = false;
     private stderrBuffers: Map<string, string[]> = new Map();
@@ -703,12 +685,10 @@ class MCPClientManager extends EventEmitter {
         // Initialize stderr buffer for this server
         this.stderrBuffers.set(name, []);
 
-        const secrets = await this.mcpSecrets(mapHasMCPSecretRef(config.env));
-        const env = expandMCPSecretMap(config.env, 'env', secrets);
         const transport = new StdioClientTransport({
             command: config.command,
             args: config.args,
-            env: { ...this.proxyEnv(), ...env },
+            env: { ...this.proxyEnv(), ...config.env },
             ...(config.cwd ? { cwd: config.cwd } : {}),
             stderr: 'pipe',
         });
@@ -736,7 +716,6 @@ class MCPClientManager extends EventEmitter {
     private async connectRemoteServer(name: string, config: MCPRemoteConfigData, connectTimeoutSec: number): Promise<{ transport: Transport; client: Client }> {
         const { Client, SSEClientTransport, StreamableHTTPClientTransport } = await loadMcpSdk();
         const url = new URL(config.url);
-        const headers = expandMCPSecretMap(config.headers, 'headers', await this.mcpSecrets(mapHasMCPSecretRef(config.headers)));
 
         // Get OAuth provider for this server (will be used if server requires OAuth)
         // Use the server name as the OAuth identifier (tokens are stored by server name)
@@ -761,7 +740,7 @@ class MCPClientManager extends EventEmitter {
             console.log(`[MCP:${name}] Using SSE transport (configured)`);
             const sseTransport = new SSEClientTransport(url, {
                 requestInit: {
-                    headers,
+                    headers: config.headers,
                 },
                 fetch: mcpSessionFetch,
                 authProvider,
@@ -780,7 +759,7 @@ class MCPClientManager extends EventEmitter {
         console.log(`[MCP:${name}] Trying Streamable HTTP transport...`);
         const streamableTransport = new StreamableHTTPClientTransport(url, {
             requestInit: {
-                headers,
+                headers: config.headers,
             },
             fetch: mcpSessionFetch,
             authProvider,
@@ -808,7 +787,7 @@ class MCPClientManager extends EventEmitter {
             // Fall back to SSE transport
             const sseTransport = new SSEClientTransport(url, {
                 requestInit: {
-                    headers,
+                    headers: config.headers,
                 },
                 fetch: mcpSessionFetch,
                 authProvider,
