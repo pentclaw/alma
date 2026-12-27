@@ -24,6 +24,7 @@ import { resolveBunPath } from '../bunPath';
 import { createPluginContext, setPluginActivating, setPluginManifestThemes, type PluginContext, type Thread, type Message } from './context';
 import type { PluginThemeColors } from './themeManager';
 import { networkFetch } from '../network';
+import { pluginEntryPath } from './entryPath';
 
 const execFileAsync = promisify(execFile);
 
@@ -987,7 +988,7 @@ export default _default;
                     return; // Skip the directory entry itself
                 }
 
-                const localPath = path.join(tempDir, localRelativePath);
+                const localPath = pluginEntryPath(tempDir, localRelativePath);
 
                 if (zipEntry.dir) {
                     // Create directory

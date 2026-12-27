@@ -147,9 +147,15 @@ private struct AgentsStandaloneChrome<TitleMenu: View, PageHeader: View, SwitchB
 
 /// A sidebar's list without its bar. Only a sidebar's: a phone's page says
 /// itself whether it has one (HeaderInPage), and the last word wins.
-private struct RaisedList: ViewModifier {
+struct RaisedList: ViewModifier {
     let sidebar: Bool
     let raised: Bool
+
+    /// The room left over a list without a bar, the chats' and herdr's: its
+    /// first line starts level with the buttons over the page beside it.
+    /// Without it the faces and the heading stood 11pt from the glass's edge
+    /// (photos, 2026-12-26: "有点紧张、有点挤").
+    static let air: CGFloat = 13
 
     func body(content: Content) -> some View {
         if sidebar {
@@ -158,6 +164,61 @@ private struct RaisedList: ViewModifier {
             content
         }
     }
+}
+
+/// The heading of a list without a bar, held above it. With a bar the
+/// heading scrolls away with the rows and the bar takes its title and menu;
+/// with none it has to stay, or a list scrolled down has no way to another
+/// workspace (photo, 2026-12-26).
+///
+/// Above, not over: with the rows running on behind an inset, VoiceOver and
+/// the UI tests found the row there instead of the heading.
+private struct RaisedHeading<Heading: View>: ViewModifier {
+    /// Only a Duo's list is ever without its bar.
+    let sidebar: Bool
+    let raised: Bool
+    @ViewBuilder let heading: () -> Heading
+
+    func body(content: Content) -> some View {
+        // The stack is there with a bar too: a list wrapped anew as
+        // reordering starts would lose its place.
+        if sidebar, OrientationLock.isDuo {
+            VStack(spacing: 0) {
+                if raised { band.zIndex(1) }
+                list(content)
+            }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder private func list(_ content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectHidden(raised, for: .top)
+        } else {
+            content
+        }
+    }
+
+    private var band: some View {
+        heading()
+            .padding(.top, RaisedList.air)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.Surface.grouped, ignoresSafeAreaEdges: .top)
+            // Rows go out under it over a few points rather than being cut
+            // through, as under the chats' titles.
+            .background(alignment: .bottom) {
+                LinearGradient(colors: [Theme.Surface.grouped, Theme.Surface.grouped.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 10).offset(y: 10).allowsHitTesting(false)
+            }
+    }
+}
+
+/// Where a sidebar's heading stands across its column, as the list lays its
+/// first header out.
+private struct HeadingSpan: Hashable {
+    var x: CGFloat
+    var width: CGFloat
 }
 
 /// Content SwiftUI builds only when it shows it. `contextMenu` and
@@ -367,7 +428,8 @@ struct AgentsHomeView: View {
     private var newTabs: HerdrNewTabState { railNewTabs ?? ownNewTabs }
     /// A Duo opened out on its side: the list has no bar of its own and
     /// starts at the top of its column (ThreadsView.listRaised). New Tab is
-    /// down the page's rail, More beside the heading. Reordering has the bar
+    /// down the page's rail, More beside the heading, which stays over the
+    /// rows as they scroll (RaisedHeading). Reordering has the bar
     /// back for its Done, which has to stay in sight as the list scrolls.
     private var raised: Bool { railNewTabs != nil && heading && !editMode.isEditing }
     /// Hand off… from a row's menu, as from the chat's More (docs/lead.md).
@@ -483,6 +545,9 @@ struct AgentsHomeView: View {
     @State private var editMode = EditMode.inactive
     /// The sidebar's heading has scrolled up out of sight.
     @State private var headingGone = false
+    /// The list's own margins differ with the column's width: the heading
+    /// held over the rows is put where the list would have it.
+    @State private var headingSpan: HeadingSpan?
     /// iPhone Duo's outer display stands the bar up along the right edge.
     /// The buttons go down the side and leave the top strip empty, so the
     /// title goes back up there instead of heading the list.
@@ -644,7 +709,7 @@ struct AgentsHomeView: View {
         let shown: [AnyHashable?] = [
             needsYouAll, trayGone, scrollTarget, searchFocus, contentHits, contentSearching, query, clock,
             pin?.tab, pin?.working, kidsOpen, starting, archiveError, toast?.id,
-            sideSearchShown, sideSearchFocused, editMode.isEditing, headingGone, rail, raised,
+            sideSearchShown, sideSearchFocused, editMode.isEditing, headingGone, headingSpan, rail, raised,
             headerWidth, listCellX, listContentX, legionSquads,
         ]
         let sheets: [AnyHashable?] = [
@@ -688,6 +753,7 @@ struct AgentsHomeView: View {
         let _ = frozen.leads = AgentAlmaLead.over(snapshot, fleet?.almaLeads ?? [], nest: frozen.nest)
         let hits = AgentSearch.terms(query).isEmpty ? nil : searchHits(snapshot, urgent: urgent)
         scrollingList(agents: agents, snapshot: snapshot, urgent: urgent, later: later, hits: hits)
+        .modifier(RaisedHeading(sidebar: sidebarSelection != nil, raised: raised) { raisedHeading(snapshot, note: linkNote(agents, snapshot)) })
         // A long press opens a row's menu, so dragging waits for Reorder.
         .environment(\.editMode, $editMode)
         .scrollContentBackground(.hidden)
@@ -990,6 +1056,24 @@ struct AgentsHomeView: View {
         return agents.connected ? nil : String(localized: "Reconnecting…")
     }
 
+    /// The heading over a list without a bar: the title, which opens the
+    /// workspaces, and More, its dots over the sections' chevrons.
+    private func raisedHeading(_ snapshot: HerdrSnapshot, note: String?) -> some View {
+        HStack(spacing: 8) {
+            RouteHeading(title: title(snapshot), menuShown: menuShown(snapshot), mark: "HerdrMark") { spaceMenu(snapshot) }
+            // What the bar says under its title.
+            if let note {
+                Text(note).font(.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1).fixedSize()
+            }
+        }
+        .foregroundStyle(Theme.Text.primary)
+        .padding(.trailing, 20)
+        .frame(width: headingSpan?.width, height: 44)
+        .overlay(alignment: .trailing) { moreButton(snapshot, fleet, inHeader: true).offset(x: 32) }
+        .padding(.leading, headingSpan?.x ?? 36)
+        .padding(.trailing, headingSpan == nil ? 48 : 0)
+    }
+
     @ViewBuilder
     private func rows(online: Bool, offlineReason: String?, snapshot: HerdrSnapshot, urgent: [HerdrPane], hits: [SearchHit]?) -> some View {
         if !online, let one = fleet?.single?.model, let setup = one.herdrSetup, setup.phase != .unsupported {
@@ -1030,19 +1114,22 @@ struct AgentsHomeView: View {
             }
         } header: {
             if (workspaceID == nil && snapshot.workspaces.count > 1 && !cardRows && !treeOn) || heading {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: raised ? 0 : 14) {
                     // An iPad's sidebar is too narrow for the title beside
                     // the bar's buttons: it heads the list instead.
-                    if heading {
+                    if raised {
+                        // Held over the list (RaisedHeading), at this place
+                        // across it.
+                        Color.clear.frame(height: 1)
+                            .onGeometryChange(for: HeadingSpan.self) {
+                                let r = $0.frame(in: .named("herdrList"))
+                                return HeadingSpan(x: r.minX.rounded(), width: r.width.rounded())
+                            } action: { if $0.width > 100, $0 != headingSpan { headingSpan = $0 } }
+                            .padding(.horizontal, Theme.Spacing.gutter)
+                            .accessibilityHidden(true)
+                    } else if heading {
                         RouteHeading(title: title(snapshot), menuShown: menuShown(snapshot), mark: "HerdrMark") {
                             spaceMenu(snapshot)
-                        }
-                        .padding(.trailing, raised ? 44 : 0)
-                        // Over the heading, not beside it: 44pt tall, it
-                        // would push the list back down.
-                        .overlay(alignment: .trailing) {
-                            // Its dots stand over the sections' chevrons.
-                            if raised { moreButton(snapshot, fleet, inHeader: true).offset(x: 32) }
                         }
                         .padding(.horizontal, Theme.Spacing.gutter)
                     }

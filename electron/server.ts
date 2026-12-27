@@ -212,7 +212,7 @@ import { HERDR_REMOTE_PREFIX, handleHerdrRemoteSocket, registerHerdrRemoteRoutes
 import { agentInstalled, defaultHerdrAgent } from './herdr/default-agent';
 import { installedAgentKinds } from './herdr/installed-agents';
 import type { TaskAgent } from './herdr/task';
-import { MobileRelayOAuthFlow, looksLikeRelayToken, renderRelayCallbackPage } from './mobile-relay-oauth';
+import { MobileRelayOAuthFlow, escapeHtml, looksLikeRelayToken, renderRelayCallbackPage } from './mobile-relay-oauth';
 import type { StoredProviderModel, ChatThreadWithMessages, ChatMessage, ReasoningEffort, ChatMessageMetadata } from './database-schema';
 import { shouldSendVoiceSmart, textToSpeech } from './channels/tts-utils';
 import { channelReasoningEffort } from './channels/channel-effort';
@@ -368,7 +368,7 @@ import { runWithWorkspaceAsync, runWithWorkspace, enterWorkspace, setHashlineEna
 import { presentationIconOrderIsCodeUnitOrder } from './presentations/iconCatalog';
 import * as remoteHostService from './remote/remoteHostService';
 import { browseLocalDirectory, createLocalDirectory, LocalBrowseError, THIS_PC } from './localDirectoryBrowse';
-import { listSshConfigHosts } from './remote/sshConfig';
+import { BAD_SSH_TARGET, isSshFlag, listSshConfigHosts } from './remote/sshConfig';
 import { getRemoteDaemon, disposeRemoteDaemon } from './remote/daemonManager';
 import { getSnapshotService, setSnapshotIgnoreModeReader, snapshotIgnoreModeFromSettingsJson } from './snapshotService';
 import { resolveAcpSpawn } from './acp-utils';
@@ -39618,6 +39618,9 @@ ${memoryList}`;
             if (!sshTarget || !sshTarget.trim()) {
                 return res.status(400).json({ error: 'sshTarget is required (an ~/.ssh/config alias or user@host)' });
             }
+            if (isSshFlag(sshTarget)) {
+                return res.status(400).json({ error: BAD_SSH_TARGET });
+            }
             const existing = databaseService.getRemoteHostByTarget(sshTarget.trim());
             if (existing) {
                 return res.status(409).json({ error: 'Remote host with this target already exists', host: existing });
@@ -42963,7 +42966,7 @@ ${result.logs}
     <div class="container">
         <div class="icon">${success ? successIcon : errorIcon}</div>
         <h1>${success ? 'Authorization Successful' : 'Authorization Failed'}</h1>
-        <p>${message}</p>
+        <p>${escapeHtml(message)}</p>
         <div class="brand">
             <span class="brand-name">Alma</span>
         </div>

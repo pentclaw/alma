@@ -429,7 +429,9 @@ export const PluginManifestSchema = z.object({
     id: z
         .string()
         .min(1)
-        .regex(/^[@a-z0-9-_./]+$/i, 'Plugin ID must be alphanumeric with @, -, _, ., /'),
+        .regex(/^[@a-z0-9-_./]+$/i, 'Plugin ID must be alphanumeric with @, -, _, ., /')
+        // The id names the plugin's folder.
+        .regex(/[^.]/, 'Plugin ID must not be only dots'),
     name: z.string().min(1),
     version: z.string().regex(/^\d+\.\d+\.\d+/, 'Version must be semver format'),
     description: z.string(),

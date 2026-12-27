@@ -2312,6 +2312,7 @@ func New(cfg Config) *Server {
 			defer cancel()
 			return providers.ChildNoProxy(ctx, s.DB)
 		}
+		s.MCP.SecretEnv = s.mcpSecretEnv
 		mcpclient.Register(r, s.MCP)
 		mcpservers.Register(r, &mcpservers.Service{Manager: s.MCP, MigrateOAuth: oauthRows.migrateOAuth(s.Bridge.MCPMigrateOAuth)})
 		// B74: the reconnect after sign-in needs Go to own the connections.
@@ -3148,6 +3149,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if originguard.Refuse(w, r) {
 		return // a web page, not a program of this computer
 	}
+	originguard.Seal(w.Header(), r)
 	if idempotent.Applies(r) && !internalPrefix.MatchString(r.URL.Path) {
 		idempotent.Default.Serve(w, r, http.HandlerFunc(s.serve))
 		return
