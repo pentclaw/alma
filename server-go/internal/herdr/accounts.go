@@ -100,7 +100,9 @@ func (a *AgentAccounts) set(list []AgentAccount) {
 	clear(a.where)
 	clear(a.miss)
 	var claude, codex []string
+	names := map[string]string{}
 	for _, x := range list {
+		names[filepath.Clean(x.Dir)] = x.Name
 		if x.Agent == "claude" {
 			claude = append(claude, x.Dir)
 		} else {
@@ -108,6 +110,7 @@ func (a *AgentAccounts) set(list []AgentAccount) {
 		}
 	}
 	herdrtranscript.SetAccountDirs(claude, codex)
+	herdrtranscript.SetAccountNames(names)
 }
 
 // List is every account, in the order they were added. Not to be written.
